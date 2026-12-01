@@ -46,9 +46,8 @@ Escreve parte do nome da box (ex.: `alges`) e escolhe o número na lista, depois
 }
 ```
 
-`CAMINHO-DO-UVX` é `C:\\Users\\O-TEU-NOME\\.local\\bin\\uvx.exe` no Windows, `/Users/O-TEU-NOME/.local/bin/uvx`
-no Mac ou `/home/O-TEU-NOME/.local/bin/uvx` no Linux (`whoami` mostra o teu nome). Se o ficheiro já tiver
-outras ferramentas, junta só o bloco `"regybox"`. Guarda e **fecha a app por completo** antes de a reabrir.
+Para saber o `CAMINHO-DO-UVX`, corre `which uvx` (Mac/Linux) ou `where.exe uvx` (Windows) e copia o resultado.
+No Windows, escreve cada `\` como `\\`. Se o ficheiro já tiver outras ferramentas, junta só o bloco `"regybox"`. Guarda e **fecha a app por completo** antes de a reabrir.
 
 | App | Onde | Estado |
 |---|---|---|

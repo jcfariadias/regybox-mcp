@@ -47,9 +47,8 @@ Type part of your box name (e.g. `alges`) and pick its number from the list, the
 }
 ```
 
-`PATH-TO-UVX` is `C:\\Users\\YOUR-NAME\\.local\\bin\\uvx.exe` on Windows, `/Users/YOUR-NAME/.local/bin/uvx`
-on Mac or `/home/YOUR-NAME/.local/bin/uvx` on Linux (`whoami` shows your name). If the file already lists other
-tools, just add the `"regybox"` block. Save and **quit the app completely** before reopening it.
+To get `PATH-TO-UVX`, run `which uvx` (Mac/Linux) or `where.exe uvx` (Windows) and copy the result.
+On Windows, write each `\` as `\\`. If the file already lists other tools, just add the `"regybox"` block. Save and **quit the app completely** before reopening it.
 
 | App | Where | Status |
 |---|---|---|
