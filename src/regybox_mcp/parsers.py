@@ -49,11 +49,17 @@ def parse_classes(html: str) -> list[ClassSlot]:
             if m:
                 enrolled = int(m.group(1))
                 capacity = None if m.group(2) == "∞" else int(m.group(2))
-        btn = card.find("button")
+        # O botão de ação é o que tem book_class/cancel_class; pode não ser o primeiro do cartão.
+        buttons = card.find_all("button")
+        book = cancel = None
+        btn = buttons[0] if buttons else None
+        for b in buttons:
+            onclick = b.get("onclick", "")
+            book, cancel = _BOOK_URL.search(onclick), _CANCEL_URL.search(onclick)
+            if book or cancel:
+                btn = b
+                break
         btn_text = btn.get_text(strip=True) if btn else ""
-        onclick = btn.get("onclick", "") if btn else ""
-        book = _BOOK_URL.search(onclick)
-        cancel = _CANCEL_URL.search(onclick)
         if id_aula is None:
             m = _ID_AULA.search((book or cancel).group(1)) if (book or cancel) else None
             id_aula = int(m.group(1)) if m else None

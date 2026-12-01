@@ -89,3 +89,66 @@ def test_setup_saves_nothing_if_login_fails():
     rc = setup.run(ask=scripted("101", "1", "a@b.c"), secret=scripted("errada"),
                    say=lambda m: None, boxes=BOXES, test_login=bad)
     assert rc == 1 and not config.config_path().exists()
+
+
+def test_settings_repr_hides_password():
+    config.save_credentials("a@b.c", "super-secreta")
+    assert "super-secreta" not in repr(config.load())
+
+
+def test_rewrite_makes_existing_file_private():
+    path = config.config_path()
+    path.write_text("{}")
+    os.chmod(path, 0o644)
+    config.save_credentials("a@b.c", "pw")
+    assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
+    assert [p.name for p in path.parent.iterdir()] == ["config.json"]  # sem temporários
+
+
+def test_box_without_credentials_reports_missing():
+    config.save_box(305, "CrossFit Lisboa")
+    assert config.describe()["falta"] == ["email", "password"]
+    assert config.describe()["password_guardada_em"] is None
+
+
+@pytest.mark.parametrize("content", ["{nope", "[]"])
+def test_corrupt_config_is_an_error_not_empty(content):
+    config.config_path().write_text(content)
+    with pytest.raises(config.ConfigError, match="regybox-mcp setup"):
+        config.load()
+    with pytest.raises(config.ConfigError):
+        config.save_box(305, "X")
+    assert config.config_path().read_text() == content  # não foi apagado
+
+
+def test_setup_moves_corrupt_config_aside():
+    config.config_path().write_text("{nope")
+    out = []
+    rc = setup.run(ask=scripted("lisboa", "2", "a@b.c"), secret=scripted("pw"),
+                   say=out.append, boxes=BOXES, test_login=lambda *a: None)
+    assert rc == 0 and config.load().email == "a@b.c"
+    assert config.config_path().with_name("config.json.corrompido").read_text() == "{nope"
+
+
+class FlakyKeyring(FakeKeyring):
+    def set_password(self, svc, user, pw):
+        raise RuntimeError("keyring bloqueado")
+
+
+def test_file_fallback_drops_stale_keyring_entry(monkeypatch):
+    kr = FlakyKeyring()
+    kr.store[("regybox-mcp", "a@b.c")] = "velha"
+    monkeypatch.setattr(config, "_keyring", lambda: kr)
+    assert config.save_credentials("a@b.c", "nova") == str(config.config_path())
+    s = config.load()
+    assert (s.password, s.password_source) == ("nova", "ficheiro")
+    assert config.describe()["password_guardada_em"] == "ficheiro"
+
+
+def test_describe_reports_keyring_when_it_wins(monkeypatch):
+    config.save_credentials("a@b.c", "no-ficheiro")
+    kr = FakeKeyring()
+    kr.store[("regybox-mcp", "a@b.c")] = "no-keyring"
+    monkeypatch.setattr(config, "_keyring", lambda: kr)
+    assert config.load().password == "no-keyring"
+    assert config.describe()["password_guardada_em"] == "keyring"

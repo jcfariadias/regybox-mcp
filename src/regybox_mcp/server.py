@@ -10,22 +10,56 @@ from .client import RegyboxClient, RegyboxError, find_boxes, list_boxes
 
 mcp = MCPServer("regybox")
 _client: RegyboxClient | None = None
+_config_stamp: object = None
+
+
+def _stamp() -> object:
+    try:
+        st = config.config_path().stat()
+        return (st.st_mtime_ns, st.st_size)
+    except OSError:
+        return None
 
 
 def client() -> RegyboxClient:
-    global _client
-    if _client is None:
-        _client = RegyboxClient()
+    """Cliente partilhado; recriado se o config mudou (ex.: `regybox-mcp setup` com o servidor a correr)."""
+    global _client, _config_stamp
+    stamp = _stamp()
+    if _client is None or stamp != _config_stamp:
+        _client, _config_stamp = RegyboxClient(), stamp
     return _client
 
 
 def _day(d: str | None) -> str:
-    if not d or d == "hoje":
+    d = (d or "hoje").strip().lower()
+    if d == "hoje":
         return _date.today().isoformat()
-    if d == "amanha":
+    if d in ("amanha", "amanhã"):
         return (_date.today() + timedelta(days=1)).isoformat()
-    _date.fromisoformat(d)  # valida AAAA-MM-DD
-    return d
+    try:
+        return _date.fromisoformat(d).isoformat()
+    except ValueError:
+        raise ValueError(f"Data inválida: {d!r}. Usa AAAA-MM-DD, 'hoje' ou 'amanha'.") from None
+
+
+def _booking_result(resp: dict) -> dict:
+    """Interpreta a resposta de book_classes.php sem dar como feito o que não está feito.
+
+    `conf`: a aula está na janela sem cancelamento e o Regybox pede outra confirmação;
+    `wait_url`: a aula está cheia e é oferecida a lista de espera. Em nenhum dos casos o
+    MCP segue sozinho; devolve ok=False e um aviso para o utilizador decidir na app.
+    """
+    out = {"ok": bool(resp.get("success")), "mensagem": resp.get("message"), "resposta": resp}
+    if resp.get("conf"):
+        out["ok"] = False
+        out["aviso"] = ("O Regybox pede confirmação extra: esta aula já está na janela em que não dá "
+                        "para cancelar. A reserva NÃO foi concluída; se o utilizador quiser, confirma na app.")
+    if resp.get("wait_url"):
+        out["ok"] = False
+        out["lista_espera"] = True
+        out["aviso"] = ("A aula não tem vaga; o Regybox oferece lista de espera. Nada foi reservado; "
+                        "se o utilizador quiser entrar na lista, faz isso na app.")
+    return out
 
 
 @mcp.tool()
@@ -85,7 +119,7 @@ def reservar_aula(id_aula: int, data: str, confirmar: bool = False) -> dict:
         resp = client().book(slot)
     except RegyboxError as e:
         return {"ok": False, "erro": str(e)}
-    return {"ok": bool(resp.get("success")), "resposta": resp}
+    return _booking_result(resp)
 
 
 @mcp.tool()
@@ -102,7 +136,7 @@ def cancelar_reserva(id_aula: int, data: str, confirmar: bool = False) -> dict:
         resp = client().cancel(slot)
     except RegyboxError as e:
         return {"ok": False, "erro": str(e)}
-    return {"ok": bool(resp.get("success")), "resposta": resp}
+    return {"ok": bool(resp.get("success")), "mensagem": resp.get("message"), "resposta": resp}
 
 
 def main() -> None:
