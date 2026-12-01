@@ -51,7 +51,15 @@ Type part of your box name (e.g. `alges`) and pick its number from the list, the
 ```
 
 To get `PATH-TO-UVX`, run `which uvx` (Mac/Linux) or `where.exe uvx` (Windows) and copy the result.
-On Windows, write each `\` as `\\`. If the file already lists other tools, just add the `"regybox"` block. Save and **quit the app completely** before reopening it.
+Example for a user called `ana`:
+
+| System | The command prints | In the file it becomes |
+|---|---|---|
+| Windows | `C:\Users\ana\.local\bin\uvx.exe` | `"command": "C:\\Users\\ana\\.local\\bin\\uvx.exe",` |
+| Mac | `/Users/ana/.local/bin/uvx` | `"command": "/Users/ana/.local/bin/uvx",` |
+| Linux | `/home/ana/.local/bin/uvx` | `"command": "/home/ana/.local/bin/uvx",` |
+
+On Windows, each `\` becomes `\\`. If the file already lists other tools, just add the `"regybox"` block. Save and **quit the app completely** before reopening it.
 
 | App | Where | Status |
 |---|---|---|
