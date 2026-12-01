@@ -1,6 +1,11 @@
 [Português](README.md) · **English**
 
-# Regybox MCP
+# Regybox MCP (unofficial)
+
+> [!WARNING]
+> **Unofficial project.** Not made, endorsed or supported by Regybox. It uses your account through Regybox's web app,
+> just like a browser does. If Regybox changes its app, this may break until it is updated. Questions or problems:
+> open an [issue here](https://github.com/jcfariadias/regybox-mcp/issues), not with Regybox support.
 
 Connect your Regybox account to an AI assistant and ask in plain language: *"What's tomorrow's WOD?"*,
 *"Which classes are on Thursday afternoon?"*, *"Book me into the 7am class"*, *"Cancel my Friday booking"*.
@@ -9,8 +14,6 @@ The assistant only books or cancels after you confirm.
 Works with any app that supports **MCP** (the open standard for connecting tools to AI assistants):
 Claude, Cursor, VS Code, LM Studio and others. **So far it has only been tested with Claude.**
 The setup prompts are in Portuguese; your assistant will answer you in English.
-
-> Unofficial, not affiliated with Regybox. If Regybox changes its app, this may break until updated.
 
 ## Setup (10 minutes)
 

@@ -1,6 +1,11 @@
 **Português** · [English](README.en.md)
 
-# Regybox MCP
+# Regybox MCP (não oficial)
+
+> [!WARNING]
+> **Projeto não oficial.** Não é feito, apoiado nem suportado pelo Regybox. Usa a tua conta através da app web do Regybox,
+> tal como o browser. Se o Regybox mudar a app, pode deixar de funcionar até ser atualizado. Dúvidas ou problemas:
+> abre um [issue aqui](https://github.com/jcfariadias/regybox-mcp/issues), não ao suporte do Regybox.
 
 Liga o teu Regybox a um assistente de IA e pergunta em linguagem normal: *"Qual é o WOD de amanhã?"*,
 *"Que aulas há quinta à tarde?"*, *"Reserva-me a aula das 7h"*, *"Cancela a minha reserva de sexta"*.
@@ -8,8 +13,6 @@ O assistente só reserva ou cancela depois de tu confirmares.
 
 Funciona com qualquer app que suporte **MCP** (o padrão aberto para ligar ferramentas a assistentes de IA):
 Claude, Cursor, VS Code, LM Studio e outras. **Até agora só foi testado com o Claude.**
-
-> Projeto não oficial, sem ligação ao Regybox. Se o Regybox mudar a app, pode deixar de funcionar até ser atualizado.
 
 ## Instalação (10 minutos)
 
