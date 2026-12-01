@@ -1,4 +1,4 @@
-from regybox_mcp.parsers import parse_classes, parse_wod
+from regybox_mcp.parsers import parse_boxes, parse_classes, parse_login_form, parse_wod
 
 CLASSES = """
 <div class="a_remaining">Qua, 2 Dez 2026</div>
@@ -47,3 +47,40 @@ def test_booked_has_id_and_cancel_path():
     assert (a.id_aula, a.status, a.button) == (33382, "booked", "CANCELAR")
     assert a.cancel_path.startswith("pages/classes/scripts/cancel_class.php?id_aula=33382")
     assert a.book_path is None and "cancel_path" not in a.public()
+
+
+BOXES = """
+<ul>
+ <li class="item-content item-link lista_clubes" onclick="open_page('/login/?id_box=314&pwa=999999&lang=en&v=','f7-cover')">
+  <div class="item-inner"><div class="item-title">	CrossFit Alges | Hybrid Lisboa</div>
+  <span class="busca-alt" style="display:none">crossfit alges</span></div></li>
+ <li class="item-content item-link lista_clubes" onclick="open_page('/login/?id_box=362&pwa=999999&lang=en&v=','f7-cover')">
+  <div class="item-inner"><div class="item-title">101 Training Club</div></div></li>
+</ul>
+"""
+
+LOGIN_FORM = """
+<form class="ajax-submit" action="scripts/verifica_acesso.php?pwa=999999&id_box=314&v=" method="post" data-callback="verifica_acesso_fun">
+ <input name="csrf_token" type="hidden" value="tok">
+ <input name="id_box" type="hidden" value="314" />
+ <input name="login" type="hidden" value="" />
+ <input name="acs" type="hidden" value="a1" />
+ <input type="text" inputmode="email" placeholder="Your e-mail" name="login0366f41" value="" />
+ <input type="password" name="password0366f41" value="" />
+ <input type="submit" name="but_dados" value="LOGIN" />
+</form>
+"""
+
+
+def test_boxes():
+    assert parse_boxes(BOXES) == [
+        {"id": 314, "name": "CrossFit Alges | Hybrid Lisboa"},
+        {"id": 362, "name": "101 Training Club"},
+    ]
+
+
+def test_login_form_dynamic_field_names():
+    f = parse_login_form(LOGIN_FORM)
+    assert f.action.startswith("scripts/verifica_acesso.php")
+    assert (f.email_field, f.password_field) == ("login0366f41", "password0366f41")
+    assert f.fields == {"csrf_token": "tok", "id_box": "314", "login": "", "acs": "a1"}

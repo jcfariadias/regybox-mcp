@@ -1,7 +1,10 @@
 """Cliente HTTP mínimo para a PWA do Regybox (não oficial).
 
-Autenticação: cabeçalho Cookie copiado da tua sessão (variável REGYBOX_COOKIE),
-por exemplo "PHPSESSID=...; regybox_user=...". Nunca é escrito em disco.
+Autenticação: faz login com as credenciais do utilizador, lidas do ambiente:
+  REGYBOX_BOX       id numérico da box (ou nome, se for único na lista)
+  REGYBOX_EMAIL     e-mail da conta
+  REGYBOX_PASSWORD  password da conta
+A sessão fica só em memória; quando expira, volta a fazer login uma vez.
 """
 from __future__ import annotations
 
@@ -10,31 +13,123 @@ from urllib.parse import urljoin
 
 import requests
 
-from .parsers import ClassSlot, parse_classes, parse_wod
+from .parsers import ClassSlot, parse_boxes, parse_classes, parse_login_form, parse_wod
 
 DEFAULT_BASE = "https://www.regibox.pt/php8/app3/"
+# A PWA "genérica" (sem box escolhida) usa o id 999999 no caminho.
+GENERIC_PWA = "999999"
 
 
 class RegyboxError(RuntimeError):
     pass
 
 
-class RegyboxClient:
-    def __init__(self, cookie: str | None = None, base: str | None = None, timeout: float = 20):
-        self.cookie = cookie or os.environ.get("REGYBOX_COOKIE", "")
-        self.base = base or os.environ.get("REGYBOX_BASE_URL", DEFAULT_BASE)
-        self.timeout = timeout
-        self.s = requests.Session()
-        self.s.headers.update({"User-Agent": "regybox-mcp/0.1 (uso pessoal)", "Cookie": self.cookie})
+class SessionExpired(RegyboxError):
+    pass
 
-    def _get(self, path: str, **params) -> requests.Response:
-        if not self.cookie:
-            raise RegyboxError("Falta REGYBOX_COOKIE (cookie da tua sessão Regybox).")
+
+def list_boxes(base: str | None = None, timeout: float = 20) -> list[dict]:
+    """Todas as boxes do Regybox (não precisa de login)."""
+    base = base or os.environ.get("REGYBOX_BASE_URL", DEFAULT_BASE)
+    url = urljoin(base, f"pwa/{GENERIC_PWA}/pages/login/escolha_clube.php")
+    r = requests.get(url, params={"pwa": GENERIC_PWA}, timeout=timeout,
+                     headers={"User-Agent": "regybox-mcp/0.2 (uso pessoal)"})
+    r.raise_for_status()
+    return parse_boxes(r.text)
+
+
+def find_boxes(query: str, boxes: list[dict]) -> list[dict]:
+    q = query.strip().lower()
+    exact = [b for b in boxes if b["name"].lower() == q]
+    return exact or [b for b in boxes if q in b["name"].lower()]
+
+
+def resolve_box(value: str, base: str | None = None) -> int:
+    value = value.strip()
+    if value.isdigit():
+        return int(value)
+    matches = find_boxes(value, list_boxes(base))
+    if len(matches) != 1:
+        nomes = ", ".join(f"{b['name']} ({b['id']})" for b in matches[:10]) or "nenhuma"
+        raise RegyboxError(f"REGYBOX_BOX={value!r} não identifica uma box única: {nomes}. Usa o id numérico.")
+    return matches[0]["id"]
+
+
+class RegyboxClient:
+    def __init__(self, box: str | int | None = None, email: str | None = None,
+                 password: str | None = None, base: str | None = None, timeout: float = 20):
+        self.base = base or os.environ.get("REGYBOX_BASE_URL", DEFAULT_BASE)
+        self._box = str(box if box is not None else os.environ.get("REGYBOX_BOX", ""))
+        self.email = email or os.environ.get("REGYBOX_EMAIL", "")
+        self._password = password or os.environ.get("REGYBOX_PASSWORD", "")
+        self.timeout = timeout
+        self.box_id: int | None = None
+        self.s = requests.Session()
+        self.s.headers.update({"User-Agent": "regybox-mcp/0.2 (uso pessoal)"})
+        self._logged_in = False
+
+    def __repr__(self) -> str:  # nunca mostrar a password
+        return f"RegyboxClient(box={self._box!r}, email={self.email!r})"
+
+    # --- login -----------------------------------------------------------
+    def login(self) -> None:
+        missing = [n for n, v in (("REGYBOX_BOX", self._box), ("REGYBOX_EMAIL", self.email),
+                                  ("REGYBOX_PASSWORD", self._password)) if not v]
+        if missing:
+            raise RegyboxError(f"Falta configurar: {', '.join(missing)}.")
+        if self.box_id is None:
+            self.box_id = resolve_box(self._box, self.base)
+        self.s.cookies.clear()
+        login_dir = urljoin(self.base, f"pwa/{GENERIC_PWA}/pages/login/")
+        # Mesma sequência que o browser: a shell de login abre a sessão PHP, depois o formulário.
+        self.s.get(urljoin(login_dir, "index.php"), timeout=self.timeout)
+        page = self.s.get(urljoin(login_dir, "login.php"), timeout=self.timeout,
+                          params={"id_box": self.box_id, "pwa": GENERIC_PWA, "lang": "pt", "v": ""})
+        page.raise_for_status()
+        try:
+            form = parse_login_form(page.text)
+        except ValueError as e:
+            raise RegyboxError(str(e)) from None
+        data = dict(form.fields)
+        data[form.email_field] = self.email
+        data[form.password_field] = self._password
+        r = self.s.post(urljoin(page.url, form.action), data=data, timeout=self.timeout,
+                        headers={"Referer": page.url, "Origin": urljoin(self.base, "/").rstrip("/"),
+                                 "X-Requested-With": "XMLHttpRequest"})
+        r.raise_for_status()
+        try:
+            resp = r.json()
+        except ValueError:
+            raise RegyboxError(f"Resposta inesperada no login: {r.text[:200]!r}") from None
+        if resp.get("action") != "verifica_acesso_fun":
+            msg = (resp.get("toast") or {}).get("text") or "Acesso negado"
+            raise RegyboxError(f"Login falhou: {msg}")
+        # O browser segue para a shell da box; isso fixa a box escolhida na sessão.
+        box = resp.get("id") or self.box_id
+        self.s.get(urljoin(self.base, f"pwa/{box}/"), timeout=self.timeout,
+                   params={"pwa": box, "ignore": "s", "v": resp.get("v", "")})
+        self._logged_in = True
+
+    # --- pedidos autenticados -------------------------------------------
+    def _get_once(self, path: str, params: dict) -> requests.Response:
         r = self.s.get(urljoin(self.base, path), params=params or None, timeout=self.timeout)
         r.raise_for_status()
         if "pages/login" in r.url or "verifica_acesso" in r.text[:500]:
-            raise RegyboxError("Sessão expirada: volta a copiar o cookie.")
+            raise SessionExpired("Sessão expirada.")
         return r
+
+    def _get(self, path: str, **params) -> requests.Response:
+        if not self._logged_in:
+            self.login()
+        try:
+            return self._get_once(path, params)
+        except SessionExpired:
+            self._logged_in = False
+            self.login()
+            try:
+                return self._get_once(path, params)
+            except SessionExpired:
+                raise RegyboxError("A sessão continua inválida depois do login.") from None
 
     def wod(self, date: str) -> list[dict]:
         return parse_wod(self._get("pages/cross/load_wod_dia.php", date=date, src="home").text)
@@ -48,7 +143,7 @@ class RegyboxClient:
         try:
             return r.json()
         except ValueError:
-            raise RegyboxError(f"Resposta inesperada: {r.text[:200]!r}")
+            raise RegyboxError(f"Resposta inesperada: {r.text[:200]!r}") from None
 
     def book(self, slot: ClassSlot) -> dict:
         if not slot.book_path:

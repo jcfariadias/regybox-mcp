@@ -81,6 +81,51 @@ def parse_classes(html: str) -> list[ClassSlot]:
     return slots
 
 
+_BOX_ID = re.compile(r"[?&]id_box=(\d+)")
+
+
+def parse_boxes(html: str) -> list[dict]:
+    """Lista de boxes do ecrã 'escolha_clube': [{id, name}]."""
+    soup = BeautifulSoup(html, "lxml")
+    out = []
+    for li in soup.select("li.lista_clubes"):
+        m = _BOX_ID.search(li.get("onclick", ""))
+        title = li.select_one(".item-title")
+        if m and title:
+            out.append({"id": int(m.group(1)), "name": title.get_text(" ", strip=True)})
+    return out
+
+
+@dataclass
+class LoginForm:
+    action: str  # relativo à página de login
+    fields: dict[str, str]  # campos escondidos (csrf_token, acs, id_box, ...)
+    email_field: str  # o nome muda por pedido (ex.: login0366f41)
+    password_field: str
+
+
+def parse_login_form(html: str) -> LoginForm:
+    soup = BeautifulSoup(html, "lxml")
+    form = soup.select_one("form.ajax-submit") or soup.find("form")
+    if form is None or not form.get("action"):
+        raise ValueError("Formulário de login não encontrado.")
+    fields: dict[str, str] = {}
+    email = password = None
+    for inp in form.find_all("input"):
+        name, typ = inp.get("name"), (inp.get("type") or "text").lower()
+        if not name or typ == "submit":
+            continue
+        if typ == "password":
+            password = name
+        elif typ == "hidden":
+            fields[name] = inp.get("value", "")
+        elif email is None:
+            email = name
+    if not email or not password:
+        raise ValueError("Campos de e-mail/password não encontrados no formulário de login.")
+    return LoginForm(form["action"], fields, email, password)
+
+
 def parse_wod(html: str) -> list[dict]:
     """Devolve blocos de treino: [{group, subtitle, cards:[{title, description}]}]."""
     soup = BeautifulSoup(html, "lxml")

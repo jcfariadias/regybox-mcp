@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import sys
 from datetime import date as _date, timedelta
 
 from mcp.server.mcpserver import MCPServer
 
-from .client import RegyboxClient, RegyboxError
+from .client import RegyboxClient, RegyboxError, find_boxes, list_boxes
 
 mcp = MCPServer("regybox")
 _client: RegyboxClient | None = None
@@ -24,6 +25,12 @@ def _day(d: str | None) -> str:
         return (_date.today() + timedelta(days=1)).isoformat()
     _date.fromisoformat(d)  # valida AAAA-MM-DD
     return d
+
+
+@mcp.tool()
+def procurar_box(nome: str) -> list[dict]:
+    """Procura boxes pelo nome e devolve [{id, name}]. Usa o id em REGYBOX_BOX. Não precisa de login."""
+    return find_boxes(nome, list_boxes())[:20]
 
 
 @mcp.tool()
@@ -75,6 +82,11 @@ def cancelar_reserva(id_aula: int, data: str, confirmar: bool = False) -> dict:
 
 
 def main() -> None:
+    # `regybox-mcp boxes <nome>`: ajuda a descobrir o id da box antes de configurar.
+    if len(sys.argv) > 1 and sys.argv[1] == "boxes":
+        for b in find_boxes(" ".join(sys.argv[2:]), list_boxes()):
+            print(f"{b['id']}\t{b['name']}")
+        return
     mcp.run()
 
 
