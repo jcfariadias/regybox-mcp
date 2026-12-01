@@ -62,7 +62,7 @@ No Windows, cada `\` passa a `\\`. Se o ficheiro já tiver outras ferramentas, j
 
 | App | Onde | Estado |
 |---|---|---|
-| Claude Desktop | Settings → Developer → Edit Config | ✅ testado |
+| Claude Desktop | **Windows:** tecla Windows + R, cola `notepad %APPDATA%\Claude\claude_desktop_config.json` e Enter (se perguntar, cria o ficheiro).<br>**Mac:** menu Claude → Settings → Developer → Edit Config | ✅ testado |
 | Claude Code | sem ficheiro: `claude mcp add --scope user regybox -- uvx --from <link acima> regybox-mcp` | ✅ testado |
 | Cursor | Settings → MCP (`~/.cursor/mcp.json`) | não testado |
 | Windsurf | `~/.codeium/windsurf/mcp_config.json` | não testado |
