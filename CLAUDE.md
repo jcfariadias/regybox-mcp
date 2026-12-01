@@ -6,7 +6,8 @@ Não há API pública: usa os endpoints da PWA em `https://www.regibox.pt/php8/a
 ## Comandos
 - Instalar: `python3 -m venv .venv && source .venv/bin/activate && pip install -e . pytest`
 - Testes: `pytest -q`
-- Correr: `REGYBOX_BOX=314 REGYBOX_EMAIL=... REGYBOX_PASSWORD=... regybox-mcp`
+- Configurar: `regybox-mcp setup` (box + e-mail + password, testa o login antes de guardar)
+- Correr: `regybox-mcp` (ou com `REGYBOX_BOX`/`REGYBOX_EMAIL`/`REGYBOX_PASSWORD`, que se sobrepõem ao guardado)
 - Descobrir o id da box: `regybox-mcp boxes <nome>`
 
 ## Login (relativo à base)
@@ -26,7 +27,9 @@ Validado contra o Regybox real (2026-12-01). Sem o GET ao `index.php` antes do f
 ## Regras
 - Os tokens `acs`/`x` são por pedido: voltar sempre a listar o dia antes de reservar ou cancelar.
 - Reservar e cancelar só executam com `confirmar=True`; sem isso devolvem uma pré-visualização.
-- Nunca guardar credenciais no código, em testes ou no git (`REGYBOX_BOX`/`REGYBOX_EMAIL`/`REGYBOX_PASSWORD` vêm do ambiente). Sem suporte a cookies copiados.
+- Credenciais só vêm do ambiente ou de `config.py` (`~/.config/regybox-mcp/config.json` + keyring; sem keyring, ficheiro 600). Nunca no código, testes ou git. Sem suporte a cookies copiados.
+- A password nunca passa pelo chat: nenhuma tool a recebe ou devolve; se faltar, mandar correr `regybox-mcp setup`.
+- Testes de config usam `REGYBOX_CONFIG` num tmp e keyring falso; nunca tocar no config/keyring reais.
 - A password nunca aparece em `repr`, logs ou mensagens de erro.
 - Aulas reservadas não têm `input.timers`: o `id_aula` vem do URL.
 - Parsers em `parsers.py` são puros (sem rede) e testados com HTML-fixture; manter assim.

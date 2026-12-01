@@ -5,6 +5,7 @@ from datetime import date as _date, timedelta
 
 from mcp.server.mcpserver import MCPServer
 
+from . import config
 from .client import RegyboxClient, RegyboxError, find_boxes, list_boxes
 
 mcp = MCPServer("regybox")
@@ -28,9 +29,32 @@ def _day(d: str | None) -> str:
 
 
 @mcp.tool()
+def ver_configuracao() -> dict:
+    """Box e e-mail configurados e se há password guardada (nunca a mostra).
+    Se faltar e-mail ou password, o utilizador tem de correr `regybox-mcp setup` no terminal;
+    nunca peças a password no chat."""
+    return config.describe()
+
+
+@mcp.tool()
 def procurar_box(nome: str) -> list[dict]:
-    """Procura boxes pelo nome e devolve [{id, name}]. Usa o id em REGYBOX_BOX. Não precisa de login."""
+    """Procura boxes pelo nome e devolve [{id, name}] (até 20). Não precisa de login.
+    Mostra os resultados ao utilizador e deixa-o escolher antes de chamar configurar_box."""
     return find_boxes(nome, list_boxes())[:20]
+
+
+@mcp.tool()
+def configurar_box(id_box: int) -> dict:
+    """Guarda a box escolhida pelo utilizador (id vindo de procurar_box). Credenciais não mudam."""
+    box = next((b for b in list_boxes() if b["id"] == id_box), None)
+    if box is None:
+        return {"ok": False, "erro": f"Não existe nenhuma box com id {id_box}."}
+    config.save_box(box["id"], box["name"])
+    global _client
+    _client = None  # o próximo pedido faz login na box nova
+    estado = config.describe()
+    return {"ok": True, "box": box, "falta": estado["falta"],
+            "nota": "REGYBOX_BOX no ambiente sobrepõe-se a isto." if estado["box_id"] != str(box["id"]) else None}
 
 
 @mcp.tool()
@@ -82,7 +106,14 @@ def cancelar_reserva(id_aula: int, data: str, confirmar: bool = False) -> dict:
 
 
 def main() -> None:
-    # `regybox-mcp boxes <nome>`: ajuda a descobrir o id da box antes de configurar.
+    if len(sys.argv) > 1 and sys.argv[1] == "setup":
+        from .setup import run
+        try:
+            sys.exit(run())
+        except (KeyboardInterrupt, EOFError):
+            print("\nCancelado; nada foi guardado.")
+            sys.exit(1)
+    # `regybox-mcp boxes <nome>`: lista ids sem configurar nada.
     if len(sys.argv) > 1 and sys.argv[1] == "boxes":
         for b in find_boxes(" ".join(sys.argv[2:]), list_boxes()):
             print(f"{b['id']}\t{b['name']}")

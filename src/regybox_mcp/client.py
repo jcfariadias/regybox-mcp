@@ -1,9 +1,7 @@
 """Cliente HTTP mínimo para a PWA do Regybox (não oficial).
 
-Autenticação: faz login com as credenciais do utilizador, lidas do ambiente:
-  REGYBOX_BOX       id numérico da box (ou nome, se for único na lista)
-  REGYBOX_EMAIL     e-mail da conta
-  REGYBOX_PASSWORD  password da conta
+Autenticação: faz login com as credenciais do utilizador, vindas de `config.load()`
+(variáveis REGYBOX_BOX/REGYBOX_EMAIL/REGYBOX_PASSWORD ou o que `regybox-mcp setup` guardou).
 A sessão fica só em memória; quando expira, volta a fazer login uma vez.
 """
 from __future__ import annotations
@@ -13,6 +11,7 @@ from urllib.parse import urljoin
 
 import requests
 
+from . import config
 from .parsers import ClassSlot, parse_boxes, parse_classes, parse_login_form, parse_wod
 
 DEFAULT_BASE = "https://www.regibox.pt/php8/app3/"
@@ -59,9 +58,10 @@ class RegyboxClient:
     def __init__(self, box: str | int | None = None, email: str | None = None,
                  password: str | None = None, base: str | None = None, timeout: float = 20):
         self.base = base or os.environ.get("REGYBOX_BASE_URL", DEFAULT_BASE)
-        self._box = str(box if box is not None else os.environ.get("REGYBOX_BOX", ""))
-        self.email = email or os.environ.get("REGYBOX_EMAIL", "")
-        self._password = password or os.environ.get("REGYBOX_PASSWORD", "")
+        saved = config.load() if None in (box, email, password) else None
+        self._box = str(box if box is not None else saved.box)
+        self.email = email if email is not None else saved.email
+        self._password = password if password is not None else saved.password
         self.timeout = timeout
         self.box_id: int | None = None
         self.s = requests.Session()
@@ -73,10 +73,10 @@ class RegyboxClient:
 
     # --- login -----------------------------------------------------------
     def login(self) -> None:
-        missing = [n for n, v in (("REGYBOX_BOX", self._box), ("REGYBOX_EMAIL", self.email),
-                                  ("REGYBOX_PASSWORD", self._password)) if not v]
+        missing = [n for n, v in (("box", self._box), ("email", self.email),
+                                  ("password", self._password)) if not v]
         if missing:
-            raise RegyboxError(f"Falta configurar: {', '.join(missing)}.")
+            raise RegyboxError(f"Falta configurar: {', '.join(missing)}. Corre `regybox-mcp setup` no terminal.")
         if self.box_id is None:
             self.box_id = resolve_box(self._box, self.base)
         self.s.cookies.clear()

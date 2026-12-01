@@ -3,7 +3,7 @@ name = "regybox-mcp"
 version = "0.1.0"
 description = "MCP não oficial para o Regybox: ler WODs, ver aulas e reservar"
 requires-python = ">=3.10"
-dependencies = ["mcp>=2", "requests", "beautifulsoup4", "lxml"]
+dependencies = ["mcp>=2", "requests", "beautifulsoup4", "lxml", "keyring"]
 
 [project.scripts]
 regybox-mcp = "regybox_mcp.server:main"

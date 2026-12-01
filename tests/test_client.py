@@ -74,7 +74,7 @@ def test_relogin_once_when_session_expires():
 
 def test_missing_config():
     c = RegyboxClient(box="", email="", password="", base=BASE)
-    with pytest.raises(RegyboxError, match="REGYBOX_BOX"):
+    with pytest.raises(RegyboxError, match="regybox-mcp setup"):
         c.login()
 
 
