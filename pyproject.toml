@@ -1,0 +1,19 @@
+[project]
+name = "regybox-mcp"
+version = "0.1.0"
+description = "MCP não oficial para o Regybox: ler WODs, ver aulas e reservar"
+requires-python = ">=3.10"
+dependencies = ["mcp>=2", "requests", "beautifulsoup4", "lxml"]
+
+[project.scripts]
+regybox-mcp = "regybox_mcp.server:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/regybox_mcp"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
