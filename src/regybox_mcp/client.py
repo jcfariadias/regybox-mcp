@@ -11,7 +11,7 @@ from urllib.parse import urljoin
 
 import requests
 
-from . import config
+from . import USER_AGENT, config
 from .parsers import ClassSlot, parse_boxes, parse_classes, parse_login_form, parse_wod
 
 DEFAULT_BASE = "https://www.regibox.pt/php8/app3/"
@@ -32,7 +32,7 @@ def list_boxes(base: str | None = None, timeout: float = 20) -> list[dict]:
     base = base or os.environ.get("REGYBOX_BASE_URL", DEFAULT_BASE)
     url = urljoin(base, f"pwa/{GENERIC_PWA}/pages/login/escolha_clube.php")
     r = requests.get(url, params={"pwa": GENERIC_PWA}, timeout=timeout,
-                     headers={"User-Agent": "regybox-mcp/0.2 (uso pessoal)"})
+                     headers={"User-Agent": USER_AGENT})
     r.raise_for_status()
     return parse_boxes(r.text)
 
@@ -58,21 +58,34 @@ class RegyboxClient:
     def __init__(self, box: str | int | None = None, email: str | None = None,
                  password: str | None = None, base: str | None = None, timeout: float = 20):
         self.base = base or os.environ.get("REGYBOX_BASE_URL", DEFAULT_BASE)
-        saved = config.load() if None in (box, email, password) else None
-        self._box = str(box if box is not None else saved.box)
+        self._explicit = (box, email, password)
+        self._box: str | None = None
+        self.box_id: int | None = None
+        self.timeout = timeout
+        self.s = requests.Session()
+        self.s.headers.update({"User-Agent": USER_AGENT})
+        self._logged_in = False
+        self._load_credentials()
+
+    def _load_credentials(self) -> None:
+        """Lê o que não foi passado ao construtor do config, de novo em cada login: assim um
+        `regybox-mcp setup` feito com o servidor a correr conta sem ter de o reiniciar."""
+        box, email, password = self._explicit
+        saved = config.load() if None in self._explicit else None
+        new_box = str(box if box is not None else saved.box)
+        if new_box != self._box:
+            self.box_id = None
+        self._box = new_box
         self.email = email if email is not None else saved.email
         self._password = password if password is not None else saved.password
-        self.timeout = timeout
-        self.box_id: int | None = None
-        self.s = requests.Session()
-        self.s.headers.update({"User-Agent": "regybox-mcp/0.2 (uso pessoal)"})
-        self._logged_in = False
 
     def __repr__(self) -> str:  # nunca mostrar a password
         return f"RegyboxClient(box={self._box!r}, email={self.email!r})"
 
     # --- login -----------------------------------------------------------
     def login(self) -> None:
+        self._logged_in = False
+        self._load_credentials()
         missing = [n for n, v in (("box", self._box), ("email", self.email),
                                   ("password", self._password)) if not v]
         if missing:
@@ -118,13 +131,15 @@ class RegyboxClient:
             raise SessionExpired("Sessão expirada.")
         return r
 
-    def _get(self, path: str, **params) -> requests.Response:
+    def _get(self, path: str, retry: bool = True, **params) -> requests.Response:
         if not self._logged_in:
             self.login()
         try:
             return self._get_once(path, params)
         except SessionExpired:
             self._logged_in = False
+            if not retry:
+                raise
             self.login()
             try:
                 return self._get_once(path, params)
@@ -139,7 +154,13 @@ class RegyboxClient:
         return parse_classes(html)
 
     def _run(self, path: str) -> dict:
-        r = self._get(path)
+        # Reservar/cancelar não se repetem depois de novo login: os tokens acs/x do caminho
+        # eram da sessão anterior e a ação não é idempotente. Quem chama volta a listar.
+        try:
+            r = self._get(path, retry=False)
+        except SessionExpired:
+            raise RegyboxError("A sessão expirou antes de concluir; nada foi feito. "
+                               "Volta a listar as aulas e tenta de novo.") from None
         try:
             return r.json()
         except ValueError:

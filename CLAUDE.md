@@ -33,7 +33,12 @@ Validado contra o Regybox real (2026-12-01). Sem o GET ao `index.php` antes do f
 - A password nunca aparece em `repr`, logs ou mensagens de erro.
 - Aulas reservadas não têm `input.timers`: o `id_aula` vem do URL.
 - Parsers em `parsers.py` são puros (sem rede) e testados com HTML-fixture; manter assim.
-- Se `data.conf` vier na reserva, a aula está na janela sem cancelamento: não forçar, avisar o utilizador.
+- Se `conf` ou `wait_url` vierem na reserva (janela sem cancelamento / lista de espera), `reservar_aula` devolve
+  `ok=False` com `aviso`: não forçar nem seguir o URL; o utilizador decide na app.
+- Reservar/cancelar nunca se repetem depois de novo login (tokens da sessão antiga, ação não idempotente).
+- O servidor recria o cliente quando o config muda e o cliente relê o config em cada login.
+- Config ilegível é erro (`ConfigError`), nunca `{}`; `setup` move-o para `config.json.corrompido`.
+- Versão só em `src/regybox_mcp/__init__.py` (o `pyproject` lê-a de lá).
 
 ## Por validar / ideias
 - Reservar e `conf` nunca foram executados contra o Regybox real; só o cancelamento foi mapeado.

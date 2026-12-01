@@ -84,3 +84,15 @@ def test_login_form_dynamic_field_names():
     assert f.action.startswith("scripts/verifica_acesso.php")
     assert (f.email_field, f.password_field) == ("login0366f41", "password0366f41")
     assert f.fields == {"csrf_token": "tok", "id_box": "314", "login": "", "acs": "a1"}
+
+
+TWO_BUTTONS = """
+<div class="card a_aula"><div class="a_nome_aula">WOD</div><div class="a_hora">18:00 - 19:00</div>
+<button onclick="open_page('/info')">INFO</button>
+<button onclick="book_class('pages/classes/scripts/book_classes.php?id_aula=40&amp;acs=a&amp;x=b')">RESERVAR</button></div>
+"""
+
+
+def test_action_button_need_not_be_first():
+    (a,) = parse_classes(TWO_BUTTONS)
+    assert (a.id_aula, a.status, a.button) == (40, "open", "RESERVAR")

@@ -31,7 +31,12 @@ def choose_box(boxes: list[dict], ask: Callable[[str], str], say: Callable[[str]
 def run(ask: Callable[[str], str] = input, secret: Callable[[str], str] = getpass.getpass,
         say: Callable[[str], None] = print, boxes: list[dict] | None = None,
         test_login: Callable[[int, str, str], None] | None = None) -> int:
-    current = config.describe()
+    try:
+        current = config.describe()
+    except config.ConfigError as e:
+        moved = config.quarantine()
+        say(f"{e}\nO ficheiro antigo ficou em {moved}; vou criar um novo.")
+        current = config.describe()
     if current["box_id"]:
         say(f"Configuração atual: {current['box_name'] or current['box_id']} / {current['email'] or '-'}")
     say("A carregar a lista de boxes…")

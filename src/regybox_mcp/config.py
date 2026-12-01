@@ -7,10 +7,15 @@ from __future__ import annotations
 
 import json
 import os
-from dataclasses import dataclass
+import tempfile
+from dataclasses import dataclass, field
 from pathlib import Path
 
 KEYRING_SERVICE = "regybox-mcp"
+
+
+class ConfigError(RuntimeError):
+    pass
 
 
 def config_path() -> Path:
@@ -21,22 +26,47 @@ def config_path() -> Path:
 
 
 def _read() -> dict:
+    """Conteúdo do ficheiro; {} se não existir. Um ficheiro corrompido dá erro em vez de ser
+    tratado como vazio, para a próxima escrita não apagar o que lá estava."""
+    path = config_path()
     try:
-        return json.loads(config_path().read_text())
+        data = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
         return {}
-    except (OSError, ValueError):
-        return {}
+    except (OSError, ValueError) as e:
+        raise ConfigError(f"Não consegui ler {path} ({type(e).__name__}). "
+                          "Corre `regybox-mcp setup` para o recriar.") from None
+    if not isinstance(data, dict):
+        raise ConfigError(f"{path} não tem o formato esperado. Corre `regybox-mcp setup` para o recriar.")
+    return data
 
 
 def _write(data: dict) -> Path:
+    """Escrita atómica: ficheiro temporário (criado já com 600) na mesma pasta, depois replace."""
     path = config_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w") as f:
-        json.dump(data, f, indent=2, ensure_ascii=False)
-    os.chmod(path, 0o600)  # se o ficheiro já existia com outras permissões
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".config-", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2, ensure_ascii=False)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
     return path
+
+
+def quarantine() -> Path:
+    """Move um config ilegível para `<nome>.corrompido` e devolve o novo caminho."""
+    path = config_path()
+    dest = path.with_name(path.name + ".corrompido")
+    os.replace(path, dest)
+    return dest
 
 
 def _keyring():
@@ -56,7 +86,8 @@ class Settings:
     box: str  # id numérico (ou nome, via env)
     box_name: str
     email: str
-    password: str
+    password: str = field(repr=False)
+    password_source: str | None = None  # ambiente | keyring | ficheiro | None
 
     def missing(self) -> list[str]:
         return [n for n, v in (("box", self.box), ("email", self.email), ("password", self.password)) if not v]
@@ -65,18 +96,20 @@ class Settings:
 def load() -> Settings:
     data = _read()
     email = os.environ.get("REGYBOX_EMAIL") or data.get("email", "")
-    password = os.environ.get("REGYBOX_PASSWORD", "")
+    password, source = os.environ.get("REGYBOX_PASSWORD", ""), "ambiente"
     if not password and email:
         kr = _keyring()
         if kr is not None:
             try:
-                password = kr.get_password(KEYRING_SERVICE, email) or ""
+                password, source = kr.get_password(KEYRING_SERVICE, email) or "", "keyring"
             except Exception:
                 password = ""
-        password = password or data.get("password", "")
+        if not password:
+            password, source = data.get("password", ""), "ficheiro"
     env_box = os.environ.get("REGYBOX_BOX", "")
     box = env_box or str(data.get("box_id", "") or "")
-    return Settings(box=box, box_name="" if env_box else data.get("box_name", ""), email=email, password=password)
+    return Settings(box=box, box_name="" if env_box else data.get("box_name", ""), email=email,
+                    password=password, password_source=source if password else None)
 
 
 def save_box(box_id: int, box_name: str) -> Path:
@@ -95,11 +128,6 @@ def save_credentials(email: str, password: str) -> str:
     if kr is not None:
         try:
             kr.set_password(KEYRING_SERVICE, email, password)
-            if old_email and old_email != email:
-                try:
-                    kr.delete_password(KEYRING_SERVICE, old_email)
-                except Exception:
-                    pass
             data.pop("password", None)
             stored = "keyring"
         except Exception:
@@ -107,26 +135,27 @@ def save_credentials(email: str, password: str) -> str:
     if stored is None:
         data["password"] = password
     path = _write(data)
+    if kr is not None:
+        # Entradas que deixaram de ser as boas: a do e-mail antigo e, se a password ficou
+        # no ficheiro, uma antiga deste e-mail (senão `load()` preferia-a à nova).
+        stale = [e for e in (old_email if old_email != email else None,
+                             email if stored is None else None) if e]
+        for e in stale:
+            try:
+                kr.delete_password(KEYRING_SERVICE, e)
+            except Exception:
+                pass
     return stored or str(path)
 
 
 def describe() -> dict:
     """Estado da configuração sem revelar a password."""
     s = load()
-    data = _read()
-    if os.environ.get("REGYBOX_PASSWORD"):
-        where = "ambiente"
-    elif not s.password:
-        where = None
-    elif data.get("password"):
-        where = "ficheiro"
-    else:
-        where = "keyring"
     return {
         "box_id": s.box or None,
         "box_name": s.box_name or None,
         "email": s.email or None,
-        "password_guardada_em": where,
+        "password_guardada_em": s.password_source,
         "ficheiro": str(config_path()),
         "falta": s.missing(),
     }
